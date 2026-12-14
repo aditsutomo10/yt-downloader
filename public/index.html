@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clean YT Downloader (MP3 & MP4)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
+
+  <div class="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+    <h1 class="text-2xl font-bold text-center mb-1">Clean YT Downloader</h1>
+    <p class="text-slate-400 text-sm text-center mb-6">Bebas iklan, MP3 universal, pilih resolusi MP4.</p>
+
+    <!-- Input Link + Tombol Cek -->
+    <div class="flex gap-2 mb-4">
+      <input id="urlInput" type="text" placeholder="Tempel link YouTube lalu tekan Enter..."
+        class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500">
+      <button onclick="cekVideo()" id="cekBtn"
+        class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-3 rounded-xl font-semibold text-sm transition flex items-center gap-2">
+        <span id="cekBtnText">Cek</span>
+      </button>
+    </div>
+
+    <!-- Kotak Status + Animasi Spinner Muter-Muter -->
+    <div id="statusBox" class="hidden my-4 flex items-center justify-center gap-3 bg-slate-800/70 border border-slate-700/70 rounded-xl px-4 py-3">
+      <svg id="loadingSpinner" class="animate-spin h-5 w-5 text-emerald-400 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+      </svg>
+      <span id="statusText" class="text-sm text-amber-300 font-medium"></span>
+    </div>
+
+    <!-- Preview Video -->
+    <div id="previewBox" class="hidden bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 mt-4">
+      <img id="thumbImg" src="" alt="Thumbnail" class="w-full h-48 object-cover rounded-lg mb-3">
+      <h2 id="videoTitle" class="font-semibold text-base line-clamp-2 mb-1"></h2>
+      <p id="videoDuration" class="text-xs text-slate-400 mb-4"></p>
+
+      <!-- Opsi Download MP3 Universal -->
+      <div class="mb-3">
+        <button onclick="unduh('mp3')" id="btnMp3"
+          class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed py-2.5 rounded-xl font-medium text-sm transition">
+          Download MP3 (Universal 192kbps)
+        </button>
+      </div>
+
+      <!-- Opsi Download MP4 + Pilih Resolusi -->
+      <div class="flex gap-2">
+        <select id="qualitySelect"
+          class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-rose-500">
+          <option value="360">360p (Hemat Kuota)</option>
+          <option value="480">480p (SD)</option>
+          <option value="720" selected>720p (HD)</option>
+          <option value="1080">1080p (Full HD)</option>
+          <option value="best">Tertinggi (Auto)</option>
+        </select>
+
+        <button onclick="unduh('mp4')" id="btnMp4"
+          class="flex-1 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 disabled:cursor-not-allowed py-2.5 rounded-xl font-medium text-sm transition">
+          Download MP4
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const urlInput = document.getElementById('urlInput');
+    const cekBtn = document.getElementById('cekBtn');
+    const btnMp3 = document.getElementById('btnMp3');
+    const btnMp4 = document.getElementById('btnMp4');
+    const statusBox = document.getElementById('statusBox');
+    const statusText = document.getElementById('statusText');
+    const loadingSpinner = document.getElementById('loadingSpinner');
+    const previewBox = document.getElementById('previewBox');
+
+    // Fitur 1: Tekan Enter di kolom input langsung menjalankan cekVideo()
+    urlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        cekVideo();
+      }
+    });
+
+    // Helper untuk mengatur status pesan & animasi spinner
+    function setStatus(msg, { show = true, loading = false, isError = false } = {}) {
+      statusText.textContent = msg;
+      statusText.className = `text-sm font-medium ${isError ? 'text-rose-400' : loading ? 'text-amber-300' : 'text-emerald-400'}`;
+      loadingSpinner.classList.toggle('hidden', !loading);
+      statusBox.classList.toggle('hidden', !show);
+    }
+
+    function setButtonsDisabled(state) {
+      cekBtn.disabled = state;
+      btnMp3.disabled = state;
+      btnMp4.disabled = state;
+    }
+
+    async function cekVideo() {
+      const url = urlInput.value.trim();
+      if (!url) {
+        setStatus('Masukkan link YouTube terlebih dahulu!', { show: true, isError: true });
+        return;
+      }
+
+      previewBox.classList.add('hidden');
+      setButtonsDisabled(true);
+      setStatus('Sedang mencari informasi video...', { show: true, loading: true });
+
+      try {
+        const res = await fetch(`/api/info?url=${encodeURIComponent(url)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Gagal mengambil info video.');
+
+        document.getElementById('thumbImg').src = data.thumbnail;
+        document.getElementById('videoTitle').textContent = data.title;
+        document.getElementById('videoDuration').textContent = `Durasi: ${data.duration}`;
+
+        setStatus('', { show: false });
+        previewBox.classList.remove('hidden');
+      } catch (err) {
+        setStatus(err.message, { show: true, isError: true });
+      } finally {
+        setButtonsDisabled(false);
+      }
+    }
+
+    async function unduh(format) {
+      const url = urlInput.value.trim();
+      const quality = document.getElementById('qualitySelect').value;
+      const infoTeks = format === 'mp4' ? `MP4 (${quality === 'best' ? 'Tertinggi' : quality + 'p'})` : 'MP3 Universal';
+
+      setButtonsDisabled(true);
+      setStatus(`Sedang mengunduh & mengonversi ${infoTeks}... Mohon tunggu.`, { show: true, loading: true });
+
+      try {
+        const response = await fetch(`/api/download?url=${encodeURIComponent(url)}&format=${format}&quality=${quality}`);
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error(errText || 'Gagal mengunduh media.');
+        }
+
+        // Ambil nama file asli yang sudah dibersihkan dari header server
+        const disposition = response.headers.get('Content-Disposition');
+        let filename = `download.${format}`;
+        if (disposition && disposition.includes('filename=')) {
+          filename = disposition.split('filename=')[1].replace(/["']/g, '').trim();
+        }
+
+        // Simpan file ke folder Downloads browser secara otomatis
+        const blob = await response.blob();
+        const downloadUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(downloadUrl);
+
+        setStatus(`Berhasil! "${filename}" sudah tersimpan.`, { show: true, loading: false });
+      } catch (err) {
+        setStatus(err.message, { show: true, isError: true });
+      } finally {
+        setButtonsDisabled(false);
+      }
+    }
+  </script>
+</body>
+</html>
